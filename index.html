@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Management Dojo Triyoso</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+    <style>
+        .hidden-view { display: none !important; }
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Override scanner UI default yang kurang rapi */
+        #qr-reader { border: none !important; }
+        #qr-reader__dashboard_section_csr span { color: #475569; font-weight: 600; font-size: 12px; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 min-h-screen flex flex-col relative">
+
+    <div id="loading-auth" class="min-h-screen flex flex-col items-center justify-center bg-slate-900 z-[60] fixed inset-0">
+        <div class="w-16 h-16 border-4 border-red-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <h2 class="text-white font-bold tracking-widest uppercase">Memuat Sistem...</h2>
+    </div>
+
+    <div id="modal-edit" class="hidden-view fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden fade-in border-t-4 border-red-600">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <h3 class="font-black text-xl text-slate-900 uppercase">Edit Data Kohai</h3>
+                    <button id="btn-close-modal" class="text-slate-400 hover:text-red-600 transition-colors"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <form id="form-edit-member" class="space-y-4">
+                    <input type="hidden" id="edit-uid">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Nama Lengkap</label>
+                        <input type="text" id="edit-name" required class="w-full px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-100 focus:border-red-500 focus:bg-white outline-none transition-all font-medium text-slate-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Tingkatan Sabuk</label>
+                        <input type="text" id="edit-kelas" required class="w-full px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-100 focus:border-red-500 focus:bg-white outline-none transition-all font-medium text-slate-800">
+                    </div>
+                    <div class="pt-2">
+                        <button type="submit" id="btn-save-edit" class="w-full py-3.5 px-4 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold uppercase tracking-widest shadow-lg transition-all flex justify-center items-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i> Simpan Perubahan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <header class="bg-slate-900 shadow-lg sticky top-0 z-10 hidden-view border-b border-red-600" id="app-header">
+        <div class="max-w-md mx-auto px-4 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-red-600 rounded-lg flex items-center justify-center shadow-lg shadow-red-600/30">
+                    <i data-lucide="swords" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-black text-xl text-white tracking-tight uppercase">Dojo<span class="text-red-500">Triyoso</span></h1>
+                    <p class="text-[10px] text-slate-400 font-semibold tracking-widest uppercase">Purwodadi - Grobogan</p>
+                </div>
+            </div>
+            <button id="btn-change-role" class="text-xs flex items-center gap-1 text-slate-300 hover:text-white bg-slate-800 px-3 py-1.5 rounded-md transition-all hidden-view">
+                <i data-lucide="log-out" class="w-3 h-3"></i> Ganti Peran
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-md mx-auto w-full flex-grow p-4 pb-10 hidden-view flex flex-col" id="main-content">
+        
+        <div id="view-role-selection" class="flex flex-col gap-5 mt-6 fade-in flex-grow">
+            <div class="text-center mb-4">
+                <span class="inline-block py-1 px-3 rounded-full bg-red-100 text-red-700 text-xs font-bold tracking-widest mb-3 uppercase">E-Management System</span>
+                <h2 class="text-3xl font-black text-slate-900 mb-2 uppercase">Osu! Selamat Datang</h2>
+                <p class="text-slate-500 text-sm font-medium">Pilih akses otorisasi Anda di bawah ini</p>
+            </div>
+            
+            <button id="btn-role-member" class="group flex items-center gap-5 p-5 bg-white border-2 border-slate-100 rounded-2xl shadow-sm hover:border-red-600 hover:shadow-md transition-all text-left relative overflow-hidden">
+                <div class="absolute right-0 top-0 bottom-0 w-2 bg-red-600 scale-y-0 group-hover:scale-y-100 transition-transform origin-bottom"></div>
+                <div class="w-14 h-14 bg-red-50 group-hover:bg-red-600 rounded-full flex items-center justify-center shrink-0 transition-colors">
+                    <i data-lucide="user" class="w-7 h-7 text-red-600 group-hover:text-white transition-colors"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-slate-800 group-hover:text-red-600 transition-colors uppercase tracking-wide">Akses Karateka</h3>
+                    <p class="text-sm text-slate-500">Tampilkan ID Card QR untuk absensi</p>
+                </div>
+            </button>
+
+            <button id="btn-role-admin" class="group flex items-center gap-5 p-5 bg-white border-2 border-slate-100 rounded-2xl shadow-sm hover:border-slate-800 hover:shadow-md transition-all text-left relative overflow-hidden">
+                <div class="absolute right-0 top-0 bottom-0 w-2 bg-slate-800 scale-y-0 group-hover:scale-y-100 transition-transform origin-bottom"></div>
+                <div class="w-14 h-14 bg-slate-100 group-hover:bg-slate-800 rounded-full flex items-center justify-center shrink-0 transition-colors">
+                    <i data-lucide="shield-check" class="w-7 h-7 text-slate-700 group-hover:text-white transition-colors"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-slate-800 uppercase tracking-wide">Akses Sensei / Senpai</h3>
+                    <p class="text-sm text-slate-500">Manajemen anggota & scan kehadiran</p>
+                </div>
+            </button>
+        </div>
+
+        <div id="view-admin-auth" class="hidden-view fade-in mt-8 flex-grow">
+            <div class="bg-white p-8 rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 text-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-2 bg-slate-800"></div>
+                <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 border-4 border-white shadow-sm">
+                    <i data-lucide="lock-keyhole" class="w-7 h-7 text-slate-800"></i>
+                </div>
+                <h2 class="text-2xl font-black text-slate-900 uppercase">Otorisasi Pengurus</h2>
+                <p class="text-sm text-slate-500 mt-2 mb-8">Masukkan PIN keamanan dojo.</p>
+                
+                <form id="admin-auth-form" class="space-y-5">
+                    <div>
+                        <input type="password" id="input-admin-pin" required class="w-full px-4 py-4 text-center tracking-[0.5em] text-3xl font-black rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-slate-800 outline-none transition-all placeholder:text-slate-300" placeholder="••••••">
+                    </div>
+                    
+                    <div id="admin-auth-error" class="hidden-view text-red-600 text-sm font-bold bg-red-50 py-3 rounded-xl border border-red-200 animate-pulse">
+                        <i data-lucide="siren" class="w-4 h-4 inline-block mr-1"></i> Akses Ditolak! PIN Tidak Valid.
+                    </div>
+                    
+                    <div class="flex gap-3 pt-2">
+                        <button type="button" id="btn-cancel-admin-auth" class="flex-1 py-4 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold uppercase tracking-wider transition-all">Kembali</button>
+                        <button type="submit" id="btn-submit-admin-auth" class="flex-[2] py-4 px-4 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg transition-all flex justify-center items-center gap-2">
+                            Verifikasi <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="view-member" class="hidden-view fade-in flex-grow">
+            <div id="member-loading" class="text-center py-20">
+                <div class="w-10 h-10 border-4 border-red-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                <p class="text-slate-500 font-medium text-sm animate-pulse">Menyiapkan profil dojo...</p>
+            </div>
+
+            <div id="member-form-container" class="bg-white p-7 rounded-3xl shadow-lg border-t-4 border-red-600 hidden-view fade-in">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-black text-slate-900 uppercase">Registrasi Data</h2>
+                    <p class="text-sm text-slate-500 mt-1">Lengkapi profil untuk membuat ID Card Digital</p>
+                </div>
+                <form id="member-form" class="space-y-5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Nama Lengkap</label>
+                        <input type="text" id="input-name" required class="w-full px-5 py-3.5 rounded-xl bg-slate-50 border-2 border-slate-100 focus:border-red-500 focus:bg-white outline-none transition-all font-medium text-slate-800" placeholder="Contoh: Budi Santoso">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Tingkatan Sabuk (Kyu/Dan)</label>
+                        <input type="text" id="input-kelas" required class="w-full px-5 py-3.5 rounded-xl bg-slate-50 border-2 border-slate-100 focus:border-red-500 focus:bg-white outline-none transition-all font-medium text-slate-800" placeholder="Contoh: Sabuk Kuning / Kyu 7">
+                    </div>
+                    <button type="submit" id="btn-submit-member" class="w-full py-4 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold uppercase tracking-widest shadow-lg shadow-red-600/30 transition-all mt-4 flex justify-center items-center gap-2">
+                        Buat ID Card Dojo
+                    </button>
+                </form>
+            </div>
+
+            <div id="member-qr-container" class="hidden-view fade-in">
+                <div class="bg-slate-900 rounded-3xl shadow-xl overflow-hidden relative">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-red-600 rounded-bl-full opacity-20"></div>
+                    
+                    <div class="p-6 text-center border-b border-slate-800 relative z-10">
+                        <span class="bg-red-600 text-white text-[10px] font-black uppercase tracking-[0.2em] py-1 px-3 rounded-full mb-3 inline-block">ID Card Digital</span>
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">Dojo Triyoso</h2>
+                    </div>
+                    
+                    <div class="p-8 bg-white text-center">
+                        <p class="text-sm text-slate-500 mb-6 font-medium">Tunjukkan kode ini kepada Senpai/Pengurus saat latihan.</p>
+                        
+                        <div class="bg-white p-3 rounded-2xl shadow-lg border-2 border-slate-100 inline-block mb-6 relative group">
+                            <div class="absolute inset-0 border-4 border-red-600/20 rounded-2xl scale-105 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <img id="qr-image" src="" alt="QR Code" class="w-60 h-60 rounded-xl" />
+                        </div>
+
+                        <div class="bg-slate-50 rounded-2xl p-5 text-left border border-slate-200">
+                            <div class="mb-3 pb-3 border-b border-slate-200">
+                                <span class="text-[10px] text-slate-400 uppercase tracking-widest font-black block mb-1">Nama Karateka</span>
+                                <span id="display-name" class="text-lg font-black text-slate-900 uppercase"></span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-widest font-black block mb-1">Tingkatan Sabuk</span>
+                                <span id="display-kelas" class="text-md font-bold text-red-600 uppercase"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center justify-center gap-2 text-slate-500 text-xs font-medium bg-white p-3 rounded-xl shadow-sm border border-slate-100">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+                    Auto-Sync Anti-Screenshot (Aman)
+                </div>
+            </div>
+        </div>
+
+        <div id="view-admin" class="hidden-view fade-in flex-grow">
+            <div class="flex bg-slate-200 p-1.5 rounded-xl mb-5 shadow-inner">
+                <button id="tab-scan" class="flex-1 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider rounded-lg flex justify-center items-center gap-1 sm:gap-2 transition-all bg-white text-slate-900 shadow-sm">
+                    <i data-lucide="scan-line" class="w-4 h-4 text-red-600"></i> Scan
+                </button>
+                <button id="tab-list" class="flex-1 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider rounded-lg flex justify-center items-center gap-1 sm:gap-2 transition-all text-slate-500 hover:text-slate-700">
+                    <i data-lucide="clipboard-list" class="w-4 h-4"></i> Harian
+                </button>
+                <button id="tab-members" class="flex-1 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider rounded-lg flex justify-center items-center gap-1 sm:gap-2 transition-all text-slate-500 hover:text-slate-700">
+                    <i data-lucide="users" class="w-4 h-4"></i> Data
+                </button>
+            </div>
+
+            <div id="admin-message" class="hidden-view p-4 rounded-xl mb-5 text-sm font-bold flex items-start gap-3 shadow-sm border">
+                <i id="admin-msg-icon" data-lucide="check-circle" class="w-5 h-5 shrink-0"></i>
+                <p id="admin-msg-text" class="mt-0.5"></p>
+            </div>
+
+            <div id="content-scan" class="bg-white p-6 rounded-3xl shadow-lg border-t-4 border-slate-800 relative overflow-hidden">
+                <div id="scan-ready" class="text-center py-6">
+                    <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-slate-100">
+                        <i data-lucide="qr-code" class="w-10 h-10 text-slate-300"></i>
+                    </div>
+                    <h3 class="font-black text-xl text-slate-900 uppercase">Mode Scanner Aktif</h3>
+                    <p class="text-slate-500 text-sm mb-8 font-medium">Arahkan kamera ke ID Card digital Kohai</p>
+                    
+                    <button id="btn-open-camera" class="w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold uppercase tracking-widest shadow-lg shadow-red-600/30 transition-all flex justify-center items-center gap-2">
+                        <i data-lucide="camera" class="w-5 h-5"></i> Buka Kamera
+                    </button>
+                </div>
+
+                <div id="scan-active" class="hidden-view">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-black text-slate-800 uppercase flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span> Memindai
+                        </h3>
+                        <button id="btn-cancel-scan" class="text-sm text-slate-500 hover:text-red-600 font-bold bg-slate-100 hover:bg-red-50 px-3 py-1 rounded-md transition-colors">Tutup</button>
+                    </div>
+                    <div id="qr-reader" class="w-full rounded-2xl overflow-hidden border-4 border-slate-100 shadow-inner"></div>
+                </div>
+
+                <div id="scan-result" class="hidden-view fade-in">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-3 border-2 border-emerald-100">
+                            <i data-lucide="user-check" class="w-8 h-8 text-emerald-600"></i>
+                        </div>
+                        <h3 class="font-black text-2xl text-slate-900 uppercase">Data Kohai</h3>
+                        <p class="text-slate-500 text-sm font-medium">Verifikasi kehadiran hari ini</p>
+                    </div>
+
+                    <div class="bg-slate-50 rounded-2xl p-5 text-left border border-slate-200 mb-8 space-y-4">
+                        <div>
+                            <span class="text-[10px] text-slate-400 uppercase font-black block mb-1 tracking-widest">Nama Lengkap</span>
+                            <span id="scanned-name" class="text-lg font-black text-slate-800 uppercase"></span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 uppercase font-black block mb-1 tracking-widest">Tingkatan Sabuk</span>
+                            <span id="scanned-kelas" class="text-md font-bold text-red-600 uppercase"></span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button id="btn-reject-scan" class="py-4 bg-white border-2 border-slate-200 text-slate-600 hover:border-red-600 hover:text-red-600 rounded-xl font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="x" class="w-5 h-5"></i> Batal
+                        </button>
+                        <button id="btn-approve-scan" class="py-4 bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/30 text-white rounded-xl font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="check-check" class="w-5 h-5"></i> Hadir
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="content-list" class="hidden-view fade-in">
+                <div class="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border border-slate-100 mb-4">
+                    <div>
+                        <h3 class="font-black text-slate-900 uppercase text-sm">Absensi Hari Ini</h3>
+                        <p id="today-date-text" class="text-xs font-bold text-red-600"></p>
+                    </div>
+                    <button id="btn-download-csv" class="bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border border-emerald-200 p-2.5 rounded-lg transition-colors flex items-center gap-2 font-bold text-xs uppercase">
+                        <i data-lucide="download" class="w-4 h-4"></i> Excel
+                    </button>
+                </div>
+
+                <div id="list-loading" class="text-center py-10 bg-white rounded-2xl border border-slate-100 hidden-view">
+                    <div class="w-8 h-8 border-4 border-slate-800 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                </div>
+                
+                <div id="list-empty" class="hidden-view text-center py-10 bg-white rounded-2xl border border-slate-100 shadow-sm">
+                    <i data-lucide="calendar-x" class="w-10 h-10 text-slate-300 mx-auto mb-3"></i>
+                    <h3 class="text-slate-800 font-bold text-sm uppercase">Belum ada absensi</h3>
+                </div>
+
+                <div id="attendance-list-container" class="space-y-3"></div>
+            </div>
+
+            <div id="content-members" class="hidden-view fade-in space-y-3">
+                <div class="bg-slate-800 p-4 rounded-2xl text-white flex justify-between items-center shadow-lg">
+                    <h3 class="font-black uppercase tracking-wider text-sm flex items-center gap-2">
+                        <i data-lucide="users-2" class="w-5 h-5 text-red-500"></i> Daftar Kohai
+                    </h3>
+                    <span id="total-members-badge" class="bg-white/20 px-3 py-1 rounded-full text-xs font-bold">0</span>
+                </div>
+                
+                <div id="members-loading" class="text-center py-10 bg-white rounded-2xl border border-slate-100">
+                    <div class="w-8 h-8 border-4 border-slate-800 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                </div>
+
+                <div id="members-empty" class="hidden-view text-center py-10 bg-white rounded-2xl border border-slate-100">
+                    <i data-lucide="user-x" class="w-10 h-10 text-slate-300 mx-auto mb-3"></i>
+                    <h3 class="text-slate-800 font-bold text-sm uppercase">Belum ada anggota</h3>
+                </div>
+
+                <div id="members-list-container" class="space-y-3"></div>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="mt-auto py-6 text-center z-0">
+        <div class="flex items-center justify-center gap-2 text-slate-400 text-xs font-semibold tracking-widest">
+            <span>Powered by</span>
+            <span class="text-slate-800 font-black flex items-center gap-1">
+                <i data-lucide="code-2" class="w-4 h-4 text-red-600"></i> JavaDigital
+            </span>
+        </div>
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
+        // Tambahan fitur updateDoc dan deleteDoc untuk fitur CRUD admin
+        import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC4n1vftzxAbGwkePsSfwmldLBw5ifhwa8",
+            authDomain: "absensi-7b2b5.firebaseapp.com",
+            projectId: "absensi-7b2b5",
+            storageBucket: "absensi-7b2b5.firebasestorage.app",
+            messagingSenderId: "312417056179",
+            appId: "1:312417056179:web:15433ac75d163baa7407c6",
+            measurementId: "G-9VL9ZW4T6N"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        const appId = 'dojo_triyoso'; // Diubah jadi lebih spesifik
+
+        // Global State
+        let currentUser = null;
+        let isAdminAuthenticated = false; 
+        let unsubscribeMember = null;
+        let unsubscribeAdminAtt = null;
+        let unsubscribeAdminMembers = null;
+        let scanner = null;
+        let currentScannedData = null;
+        
+        let todayAttendanceData = [];
+        let allMembersData = [];
+
+        // UI Elements
+        const ui = {
+            loadingAuth: document.getElementById('loading-auth'),
+            header: document.getElementById('app-header'),
+            mainContent: document.getElementById('main-content'),
+            btnChangeRole: document.getElementById('btn-change-role'),
+            
+            viewRoleSelection: document.getElementById('view-role-selection'),
+            btnRoleMember: document.getElementById('btn-role-member'),
+            btnRoleAdmin: document.getElementById('btn-role-admin'),
+            
+            viewAdminAuth: document.getElementById('view-admin-auth'),
+            adminAuthForm: document.getElementById('admin-auth-form'),
+            inputAdminPin: document.getElementById('input-admin-pin'),
+            btnSubmitAdminAuth: document.getElementById('btn-submit-admin-auth'),
+            btnCancelAdminAuth: document.getElementById('btn-cancel-admin-auth'),
+            adminAuthError: document.getElementById('admin-auth-error'),
+
+            viewMember: document.getElementById('view-member'),
+            memberLoading: document.getElementById('member-loading'),
+            memberFormContainer: document.getElementById('member-form-container'),
+            memberForm: document.getElementById('member-form'),
+            memberQrContainer: document.getElementById('member-qr-container'),
+            btnSubmitMember: document.getElementById('btn-submit-member'),
+            
+            viewAdmin: document.getElementById('view-admin'),
+            tabScan: document.getElementById('tab-scan'),
+            tabList: document.getElementById('tab-list'),
+            tabMembers: document.getElementById('tab-members'),
+            
+            contentScan: document.getElementById('content-scan'),
+            contentList: document.getElementById('content-list'),
+            contentMembers: document.getElementById('content-members'),
+            
+            adminMsg: document.getElementById('admin-message'),
+            adminMsgText: document.getElementById('admin-msg-text'),
+            adminMsgIcon: document.getElementById('admin-msg-icon'),
+            
+            scanReady: document.getElementById('scan-ready'),
+            scanActive: document.getElementById('scan-active'),
+            scanResult: document.getElementById('scan-result'),
+            btnOpenCamera: document.getElementById('btn-open-camera'),
+            btnCancelScan: document.getElementById('btn-cancel-scan'),
+            
+            listLoading: document.getElementById('list-loading'),
+            listEmpty: document.getElementById('list-empty'),
+            listContainer: document.getElementById('attendance-list-container'),
+            btnDownloadCsv: document.getElementById('btn-download-csv'),
+            todayDateText: document.getElementById('today-date-text'),
+
+            membersLoading: document.getElementById('members-loading'),
+            membersEmpty: document.getElementById('members-empty'),
+            membersListContainer: document.getElementById('members-list-container'),
+            totalMembersBadge: document.getElementById('total-members-badge'),
+
+            // Modal elements
+            modalEdit: document.getElementById('modal-edit'),
+            btnCloseModal: document.getElementById('btn-close-modal'),
+            formEditMember: document.getElementById('form-edit-member'),
+            editUid: document.getElementById('edit-uid'),
+            editName: document.getElementById('edit-name'),
+            editKelas: document.getElementById('edit-kelas'),
+            btnSaveEdit: document.getElementById('btn-save-edit')
+        };
+
+        lucide.createIcons();
+
+        // 1. Inisialisasi Auth
+        const initAuth = async () => {
+            try { await signInAnonymously(auth); } 
+            catch (error) { alert("Gagal terhubung ke sistem."); }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                ui.loadingAuth.classList.add('hidden-view');
+                ui.header.classList.remove('hidden-view');
+                ui.mainContent.classList.remove('hidden-view');
+                showView('role');
+            }
+        });
+
+        // 2. Navigasi Tampilan
+        function showView(viewType) {
+            ui.viewRoleSelection.classList.add('hidden-view');
+            ui.viewAdminAuth.classList.add('hidden-view');
+            ui.viewMember.classList.add('hidden-view');
+            ui.viewAdmin.classList.add('hidden-view');
+            ui.btnChangeRole.classList.add('hidden-view');
+
+            if (scanner) { scanner.clear().catch(e => {}); scanner = null; }
+
+            if (viewType === 'role') {
+                isAdminAuthenticated = false; 
+                ui.viewRoleSelection.classList.remove('hidden-view');
+                if(unsubscribeMember) { unsubscribeMember(); unsubscribeMember = null; }
+                if(unsubscribeAdminAtt) { unsubscribeAdminAtt(); unsubscribeAdminAtt = null; }
+                if(unsubscribeAdminMembers) { unsubscribeAdminMembers(); unsubscribeAdminMembers = null; }
+            
+            } else if (viewType === 'member') {
+                ui.viewMember.classList.remove('hidden-view');
+                ui.btnChangeRole.classList.remove('hidden-view');
+                loadMemberData();
+            
+            } else if (viewType === 'admin_auth') {
+                ui.viewAdminAuth.classList.remove('hidden-view');
+                ui.btnChangeRole.classList.remove('hidden-view');
+                ui.inputAdminPin.value = '';
+                ui.adminAuthError.classList.add('hidden-view');
+                setTimeout(() => ui.inputAdminPin.focus(), 100);
+
+            } else if (viewType === 'admin') {
+                ui.viewAdmin.classList.remove('hidden-view');
+                ui.btnChangeRole.classList.remove('hidden-view');
+                loadAdminData();
+                switchAdminTab('scan');
+            }
+            lucide.createIcons();
+        }
+
+        ui.btnRoleMember.addEventListener('click', () => showView('member'));
+        ui.btnChangeRole.addEventListener('click', () => showView('role'));
+        ui.btnCancelAdminAuth.addEventListener('click', () => showView('role'));
+
+        ui.btnRoleAdmin.addEventListener('click', () => {
+            if (isAdminAuthenticated) showView('admin');
+            else showView('admin_auth');
+        });
+
+        // Auth Pengurus
+        ui.adminAuthForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pinInput = ui.inputAdminPin.value;
+            ui.btnSubmitAdminAuth.innerHTML = '<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>';
+            ui.btnSubmitAdminAuth.disabled = true;
+
+            try {
+                const settingsRef = doc(db, appId, 'system_settings');
+                const docSnap = await getDoc(settingsRef);
+                let validPin = "123456"; 
+                if (docSnap.exists() && docSnap.data().admin_pin) { validPin = docSnap.data().admin_pin; } 
+                else { await setDoc(settingsRef, { admin_pin: "123456" }, { merge: true }); }
+
+                if (pinInput === validPin) {
+                    isAdminAuthenticated = true;
+                    ui.adminAuthError.classList.add('hidden-view');
+                    showView('admin');
+                } else {
+                    ui.adminAuthError.classList.remove('hidden-view');
+                }
+            } catch (error) { alert("Koneksi database gagal."); } 
+            finally {
+                ui.btnSubmitAdminAuth.innerHTML = 'Verifikasi <i data-lucide="arrow-right" class="w-4 h-4"></i>';
+                lucide.createIcons();
+                ui.btnSubmitAdminAuth.disabled = false;
+            }
+        });
+
+        // 3. MEMBER LOGIC
+        // Fungsi generate token acak untuk keamanan QR (Fitur Reset QR)
+        const generateToken = () => Math.random().toString(36).substring(2, 12);
+
+        function loadMemberData() {
+            if (!currentUser) return;
+            ui.memberLoading.classList.remove('hidden-view');
+            ui.memberFormContainer.classList.add('hidden-view');
+            ui.memberQrContainer.classList.add('hidden-view');
+
+            // Kita gunakan collection utama supaya pengurus gampang tarik list anggota
+            const docRef = doc(db, `${appId}_members`, currentUser.uid);
+            
+            unsubscribeMember = onSnapshot(docRef, (docSnap) => {
+                ui.memberLoading.classList.add('hidden-view');
+                if (docSnap.exists()) {
+                    showMemberQr(docSnap.data());
+                } else {
+                    ui.memberFormContainer.classList.remove('hidden-view');
+                    ui.memberQrContainer.classList.add('hidden-view');
+                }
+            });
+        }
+
+        ui.memberForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if(!currentUser) return;
+            const name = document.getElementById('input-name').value;
+            const kelas = document.getElementById('input-kelas').value;
+
+            ui.btnSubmitMember.innerHTML = '<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Menyimpan...';
+            ui.btnSubmitMember.disabled = true;
+
+            try {
+                const docRef = doc(db, `${appId}_members`, currentUser.uid);
+                await setDoc(docRef, {
+                    uid: currentUser.uid,
+                    name: name,
+                    kelas: kelas,
+                    qr_token: generateToken(), // Token spesifik untuk validasi QR
+                    createdAt: Date.now()
+                });
+            } catch (error) {
+                ui.btnSubmitMember.innerHTML = 'Buat ID Card Dojo';
+                ui.btnSubmitMember.disabled = false;
+            }
+        });
+
+        function showMemberQr(profile) {
+            ui.memberFormContainer.classList.add('hidden-view');
+            ui.memberQrContainer.classList.remove('hidden-view');
+
+            // Masukkan TOKEN ke dalam payload QR Code
+            const qrPayload = JSON.stringify({
+                uid: profile.uid,
+                token: profile.qr_token, 
+                name: profile.name,
+                kelas: profile.kelas
+            });
+            
+            document.getElementById('qr-image').src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&color=0f172a&data=${encodeURIComponent(qrPayload)}&margin=10`;
+            document.getElementById('display-name').textContent = profile.name;
+            document.getElementById('display-kelas').textContent = profile.kelas || '-';
+        }
+
+        // 4. ADMIN LOGIC
+        function switchAdminTab(tab) {
+            hideAdminMessage();
+            const activeClass = "flex-1 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider rounded-lg flex justify-center items-center gap-1 sm:gap-2 transition-all bg-white text-slate-900 shadow-sm";
+            const inactiveClass = "flex-1 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider rounded-lg flex justify-center items-center gap-1 sm:gap-2 transition-all text-slate-500 hover:text-slate-700";
+            
+            ui.tabScan.className = tab === 'scan' ? activeClass : inactiveClass;
+            ui.tabList.className = tab === 'list' ? activeClass : inactiveClass;
+            ui.tabMembers.className = tab === 'members' ? activeClass : inactiveClass;
+
+            ui.contentScan.classList.toggle('hidden-view', tab !== 'scan');
+            ui.contentList.classList.toggle('hidden-view', tab !== 'list');
+            ui.contentMembers.classList.toggle('hidden-view', tab !== 'members');
+            
+            if (tab === 'scan') resetScannerUI();
+            else if (scanner) { scanner.clear(); scanner = null; }
+
+            lucide.createIcons();
+        }
+
+        ui.tabScan.addEventListener('click', () => switchAdminTab('scan'));
+        ui.tabList.addEventListener('click', () => switchAdminTab('list'));
+        ui.tabMembers.addEventListener('click', () => switchAdminTab('members'));
+
+        function loadAdminData() {
+            if (!currentUser) return;
+            ui.listLoading.classList.remove('hidden-view');
+            ui.membersLoading.classList.remove('hidden-view');
+            
+            // Set Text Tanggal Hari ini
+            const todayStrLocal = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            ui.todayDateText.textContent = todayStrLocal;
+
+            // Load Data Absensi
+            const attendanceRef = collection(db, `${appId}_attendance`);
+            unsubscribeAdminAtt = onSnapshot(attendanceRef, (snapshot) => {
+                const allRecords = [];
+                snapshot.forEach((doc) => { allRecords.push({ id: doc.id, ...doc.data() }); });
+                
+                // Filter hanya HARI INI
+                const todayDateStr = new Date().toLocaleDateString('id-ID');
+                todayAttendanceData = allRecords.filter(r => new Date(r.timestamp).toLocaleDateString('id-ID') === todayDateStr);
+                todayAttendanceData.sort((a, b) => b.timestamp - a.timestamp);
+                
+                renderTodayAttendanceList(todayAttendanceData);
+            });
+
+            // Load Data Members (Anggota)
+            const membersRef = collection(db, `${appId}_members`);
+            unsubscribeAdminMembers = onSnapshot(membersRef, (snapshot) => {
+                allMembersData = [];
+                snapshot.forEach((doc) => { allMembersData.push(doc.data()); });
+                allMembersData.sort((a, b) => a.name.localeCompare(b.name));
+                renderMembersList(allMembersData);
+            });
+        }
+
+        // --- Render Log Latihan (Hari Ini) ---
+        function renderTodayAttendanceList(records) {
+            ui.listLoading.classList.add('hidden-view');
+            ui.listContainer.innerHTML = '';
+            
+            if (records.length === 0) {
+                ui.listEmpty.classList.remove('hidden-view');
+                return;
+            }
+            ui.listEmpty.classList.add('hidden-view');
+
+            records.forEach(record => {
+                const isHadir = record.status === 'Hadir';
+                const statusColor = isHadir ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200';
+                const timeString = new Date(record.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+                const item = document.createElement('div');
+                item.className = "bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between";
+                item.innerHTML = `
+                    <div>
+                        <h4 class="font-bold text-slate-900 uppercase text-sm">${record.name}</h4>
+                        <div class="flex items-center gap-2 text-[10px] mt-1 font-bold uppercase tracking-wider">
+                            <span class="text-slate-400">${timeString}</span>
+                            <span class="w-1 h-1 bg-slate-300 rounded-full"></span>
+                            <span class="text-red-600">${record.kelas || '-'}</span>
+                        </div>
+                    </div>
+                    <div class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border ${statusColor}">
+                        ${record.status}
+                    </div>
+                `;
+                ui.listContainer.appendChild(item);
+            });
+        }
+
+        // --- Fitur Download CSV (Excel) ---
+        ui.btnDownloadCsv.addEventListener('click', () => {
+            if(todayAttendanceData.length === 0) {
+                alert("Belum ada data absensi hari ini untuk didownload."); return;
+            }
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "Tanggal,Waktu,Nama Lengkap,Tingkatan Sabuk,Status Kehadiran\n"; // Header
+
+            todayAttendanceData.forEach(r => {
+                const dateObj = new Date(r.timestamp);
+                const tgl = dateObj.toLocaleDateString('id-ID');
+                const wkt = dateObj.toLocaleTimeString('id-ID');
+                // Format CSV aman dari koma dalam nama
+                csvContent += `"${tgl}","${wkt}","${r.name}","${r.kelas}","${r.status}"\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Absensi_Dojo_${new Date().toLocaleDateString('id-ID').replace(/\//g, '-')}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+        // --- Render Data Anggota (CRUD) ---
+        function renderMembersList(members) {
+            ui.membersLoading.classList.add('hidden-view');
+            ui.membersListContainer.innerHTML = '';
+            ui.totalMembersBadge.textContent = members.length;
+            
+            if (members.length === 0) {
+                ui.membersEmpty.classList.remove('hidden-view');
+                return;
+            }
+            ui.membersEmpty.classList.add('hidden-view');
+
+            members.forEach(member => {
+                const item = document.createElement('div');
+                item.className = "bg-white p-4 rounded-2xl shadow-sm border border-slate-100";
+                item.innerHTML = `
+                    <div class="flex justify-between items-start mb-3 border-b border-slate-50 pb-3">
+                        <div>
+                            <h4 class="font-bold text-slate-900 uppercase text-sm">${member.name}</h4>
+                            <span class="text-xs font-bold text-red-600 uppercase tracking-wider block mt-0.5">${member.kelas || '-'}</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="window.triggerEdit('${member.uid}', '${member.name.replace(/'/g, "\\'")}', '${member.kelas.replace(/'/g, "\\'")}')" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors flex items-center justify-center gap-1">
+                            <i data-lucide="edit-3" class="w-3 h-3"></i> Edit
+                        </button>
+                        <button onclick="window.triggerResetQr('${member.uid}', '${member.name.replace(/'/g, "\\'")}')" class="flex-1 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors flex items-center justify-center gap-1">
+                            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Reset QR
+                        </button>
+                        <button onclick="window.triggerDelete('${member.uid}', '${member.name.replace(/'/g, "\\'")}')" class="flex-1 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors flex items-center justify-center gap-1">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i> Hapus
+                        </button>
+                    </div>
+                `;
+                ui.membersListContainer.appendChild(item);
+            });
+            lucide.createIcons();
+        }
+
+        // Helper fungsi Global untuk dipanggil dari inline HTML
+        window.triggerEdit = (uid, name, kelas) => {
+            ui.editUid.value = uid;
+            ui.editName.value = name;
+            ui.editKelas.value = kelas;
+            ui.modalEdit.classList.remove('hidden-view');
+        };
+
+        window.triggerResetQr = async (uid, name) => {
+            if(confirm(`Yakin ingin me-Reset QR Code milik ${name}?\n\nQR lama tidak akan bisa di-scan lagi dan HP anggota akan otomatis menampilkan QR Baru.`)) {
+                try {
+                    await updateDoc(doc(db, `${appId}_members`, uid), { qr_token: generateToken() });
+                    alert('QR Code berhasil direset!');
+                } catch(e) { alert('Gagal mereset QR Code.'); }
+            }
+        };
+
+        window.triggerDelete = async (uid, name) => {
+            if(confirm(`PERINGATAN!\nHapus permanen data anggota ${name}?\nMereka harus daftar ulang jika dihapus.`)) {
+                try {
+                    await deleteDoc(doc(db, `${appId}_members`, uid));
+                } catch(e) { alert('Gagal menghapus data.'); }
+            }
+        };
+
+        // Modal Edit Logic
+        ui.btnCloseModal.addEventListener('click', () => ui.modalEdit.classList.add('hidden-view'));
+        ui.formEditMember.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const uid = ui.editUid.value;
+            ui.btnSaveEdit.innerHTML = '<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>';
+            try {
+                await updateDoc(doc(db, `${appId}_members`, uid), {
+                    name: ui.editName.value,
+                    kelas: ui.editKelas.value
+                });
+                ui.modalEdit.classList.add('hidden-view');
+            } catch(e) { alert('Gagal mengupdate data.'); }
+            finally {
+                ui.btnSaveEdit.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Simpan Perubahan';
+                lucide.createIcons();
+            }
+        });
+
+
+        // --- SCANNER LOGIC ---
+        function resetScannerUI() {
+            ui.scanReady.classList.remove('hidden-view');
+            ui.scanActive.classList.add('hidden-view');
+            ui.scanResult.classList.add('hidden-view');
+            currentScannedData = null;
+        }
+
+        function showAdminMessage(text, isSuccess) {
+            ui.adminMsg.classList.remove('hidden-view', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200', 'bg-red-50', 'text-red-700', 'border-red-200');
+            ui.adminMsg.classList.add(isSuccess ? 'bg-emerald-50' : 'bg-red-50', isSuccess ? 'text-emerald-700' : 'text-red-700', isSuccess ? 'border-emerald-200' : 'border-red-200');
+            ui.adminMsgText.textContent = text;
+            ui.adminMsgIcon.setAttribute('data-lucide', isSuccess ? 'check-circle' : 'alert-circle');
+            lucide.createIcons();
+            setTimeout(hideAdminMessage, 5000); // Hilang otomatis dlm 5 detik
+        }
+
+        function hideAdminMessage() { ui.adminMsg.classList.add('hidden-view'); }
+
+        ui.btnOpenCamera.addEventListener('click', () => {
+            hideAdminMessage();
+            ui.scanReady.classList.add('hidden-view');
+            ui.scanActive.classList.remove('hidden-view');
+            
+            if (typeof Html5QrcodeScanner !== "undefined") {
+                try {
+                    scanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 }, false);
+                    scanner.render(onScanSuccess, () => {});
+                } catch(e) {
+                    showAdminMessage("Gagal membuka kamera.", false);
+                    resetScannerUI();
+                }
+            }
+        });
+
+        ui.btnCancelScan.addEventListener('click', () => {
+            if(scanner) { scanner.clear(); scanner = null; }
+            resetScannerUI();
+        });
+
+        function onScanSuccess(decodedText) {
+            if(scanner) { scanner.clear(); scanner = null; }
+            handleScannedRawData(decodedText);
+        }
+
+        function handleScannedRawData(text) {
+            try {
+                const data = JSON.parse(text);
+                
+                // VALIDASI KEAMANAN (Cek apakah user ada di DB dan TOKEN COCOK)
+                const matchedMember = allMembersData.find(m => m.uid === data.uid);
+                
+                if (!matchedMember) {
+                    showAdminMessage('Data Kohai tidak ditemukan di sistem. (Mungkin sudah dihapus)', false);
+                    resetScannerUI();
+                    return;
+                }
+
+                if (matchedMember.qr_token !== data.token) {
+                    showAdminMessage('QR CODE INVALID / KADALUARSA! Pengurus telah me-reset QR ini.', false);
+                    resetScannerUI();
+                    return;
+                }
+
+                // Data Valid
+                currentScannedData = matchedMember; // Gunakan data dari server, BUKAN dari QR untuk menjamin keaslian update terbaru
+                showScannedResultUI(matchedMember);
+
+            } catch(e) {
+                showAdminMessage('QR Code bukan format E-Management Dojo.', false);
+                resetScannerUI();
+            }
+        }
+
+        function showScannedResultUI(data) {
+            ui.scanReady.classList.add('hidden-view');
+            ui.scanActive.classList.add('hidden-view');
+            ui.scanResult.classList.remove('hidden-view');
+            document.getElementById('scanned-name').textContent = data.name;
+            document.getElementById('scanned-kelas').textContent = data.kelas || '-';
+        }
+
+        async function processAttendance(status) {
+            if (!currentScannedData) return;
+            
+            // Cek apakah hari ini sudah hadir
+            const alreadyAttended = todayAttendanceData.find(a => a.uid === currentScannedData.uid && a.status === 'Hadir');
+            
+            if (status === 'Hadir' && alreadyAttended) {
+                showAdminMessage(`${currentScannedData.name} SUDAH TERCATAT HADIR hari ini.`, false);
+                resetScannerUI();
+                return;
+            }
+
+            try {
+                const docRef = doc(collection(db, `${appId}_attendance`));
+                await setDoc(docRef, {
+                    uid: currentScannedData.uid,
+                    name: currentScannedData.name, // Record nama terakhir saat scan
+                    kelas: currentScannedData.kelas || '-',
+                    status: status,
+                    timestamp: Date.now(),
+                    adminNote: status === 'Hadir' ? 'Validasi Senpai' : 'Ditolak Senpai'
+                });
+                
+                showAdminMessage(`BERHASIL: ${currentScannedData.name} di-set ${status}`, true);
+                resetScannerUI();
+            } catch (e) {
+                showAdminMessage('Gagal menyimpan ke server.', false);
+            }
+        }
+
+        document.getElementById('btn-approve-scan').addEventListener('click', () => processAttendance('Hadir'));
+        document.getElementById('btn-reject-scan').addEventListener('click', () => processAttendance('Ditolak'));
+
+    </script>
+</body>
+</html>
