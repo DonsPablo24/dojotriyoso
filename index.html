@@ -23,8 +23,9 @@
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         
         /* Override scanner UI default yang kurang rapi */
-        #qr-reader { border: none !important; }
+        #qr-reader { border: none !important; width: 100%; border-radius: 1rem; overflow: hidden; }
         #qr-reader__dashboard_section_csr span { color: #475569; font-weight: 600; font-size: 12px; }
+        #qr-reader video { object-fit: cover; border-radius: 1rem; }
     </style>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 min-h-screen flex flex-col relative">
@@ -219,12 +220,13 @@
             </div>
 
             <div id="content-scan" class="bg-white p-6 rounded-3xl shadow-lg border-t-4 border-slate-800 relative overflow-hidden">
-                <div id="scan-ready" class="text-center py-6">
+                
+                <div id="scan-ready" class="hidden-view text-center py-6">
                     <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-slate-100">
-                        <i data-lucide="qr-code" class="w-10 h-10 text-slate-300"></i>
+                        <i data-lucide="camera-off" class="w-10 h-10 text-slate-300"></i>
                     </div>
-                    <h3 class="font-black text-xl text-slate-900 uppercase">Mode Scanner Aktif</h3>
-                    <p class="text-slate-500 text-sm mb-8 font-medium">Arahkan kamera ke ID Card digital Kohai</p>
+                    <h3 class="font-black text-xl text-slate-900 uppercase">Akses Kamera</h3>
+                    <p class="text-slate-500 text-sm mb-8 font-medium">Klik tombol di bawah untuk mengaktifkan pemindai.</p>
                     
                     <button id="btn-open-camera" class="w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold uppercase tracking-widest shadow-lg shadow-red-600/30 transition-all flex justify-center items-center gap-2">
                         <i data-lucide="camera" class="w-5 h-5"></i> Buka Kamera
@@ -233,12 +235,12 @@
 
                 <div id="scan-active" class="hidden-view">
                     <div class="flex justify-between items-center mb-4">
-                        <h3 class="font-black text-slate-800 uppercase flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span> Memindai
+                        <h3 class="font-black text-slate-800 uppercase flex items-center gap-2 text-sm">
+                            <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span> Memindai Otomatis
                         </h3>
-                        <button id="btn-cancel-scan" class="text-sm text-slate-500 hover:text-red-600 font-bold bg-slate-100 hover:bg-red-50 px-3 py-1 rounded-md transition-colors">Tutup</button>
+                        <button id="btn-cancel-scan" class="text-xs text-slate-500 hover:text-red-600 font-bold bg-slate-100 hover:bg-red-50 px-3 py-1 rounded-md transition-colors">Tutup</button>
                     </div>
-                    <div id="qr-reader" class="w-full rounded-2xl overflow-hidden border-4 border-slate-100 shadow-inner"></div>
+                    <div id="qr-reader" class="w-full rounded-2xl overflow-hidden border-4 border-slate-100 shadow-inner bg-slate-900 flex justify-center items-center min-h-[250px]"></div>
                 </div>
 
                 <div id="scan-result" class="hidden-view fade-in">
@@ -330,7 +332,6 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
         import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
-        // Tambahan fitur updateDoc dan deleteDoc untuk fitur CRUD admin
         import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
 
         const firebaseConfig = {
@@ -347,7 +348,7 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
         
-        const appId = 'dojo_triyoso'; // Diubah jadi lebih spesifik
+        const appId = 'dojo_triyoso'; 
 
         // Global State
         let currentUser = null;
@@ -355,7 +356,9 @@
         let unsubscribeMember = null;
         let unsubscribeAdminAtt = null;
         let unsubscribeAdminMembers = null;
-        let scanner = null;
+        
+        // Menggunakan Html5Qrcode murni
+        let html5QrCode = null; 
         let currentScannedData = null;
         
         let todayAttendanceData = [];
@@ -453,7 +456,7 @@
             ui.viewAdmin.classList.add('hidden-view');
             ui.btnChangeRole.classList.add('hidden-view');
 
-            if (scanner) { scanner.clear().catch(e => {}); scanner = null; }
+            stopScanner(); // Pastikan scanner mati saat pindah halaman utama
 
             if (viewType === 'role') {
                 isAdminAuthenticated = false; 
@@ -478,7 +481,7 @@
                 ui.viewAdmin.classList.remove('hidden-view');
                 ui.btnChangeRole.classList.remove('hidden-view');
                 loadAdminData();
-                switchAdminTab('scan');
+                switchAdminTab('scan'); // Otomatis masuk ke tab scan dan menyalakan kamera
             }
             lucide.createIcons();
         }
@@ -522,7 +525,6 @@
         });
 
         // 3. MEMBER LOGIC
-        // Fungsi generate token acak untuk keamanan QR (Fitur Reset QR)
         const generateToken = () => Math.random().toString(36).substring(2, 12);
 
         function loadMemberData() {
@@ -531,7 +533,6 @@
             ui.memberFormContainer.classList.add('hidden-view');
             ui.memberQrContainer.classList.add('hidden-view');
 
-            // Kita gunakan collection utama supaya pengurus gampang tarik list anggota
             const docRef = doc(db, `${appId}_members`, currentUser.uid);
             
             unsubscribeMember = onSnapshot(docRef, (docSnap) => {
@@ -560,7 +561,7 @@
                     uid: currentUser.uid,
                     name: name,
                     kelas: kelas,
-                    qr_token: generateToken(), // Token spesifik untuk validasi QR
+                    qr_token: generateToken(),
                     createdAt: Date.now()
                 });
             } catch (error) {
@@ -573,7 +574,6 @@
             ui.memberFormContainer.classList.add('hidden-view');
             ui.memberQrContainer.classList.remove('hidden-view');
 
-            // Masukkan TOKEN ke dalam payload QR Code
             const qrPayload = JSON.stringify({
                 uid: profile.uid,
                 token: profile.qr_token, 
@@ -600,8 +600,11 @@
             ui.contentList.classList.toggle('hidden-view', tab !== 'list');
             ui.contentMembers.classList.toggle('hidden-view', tab !== 'members');
             
-            if (tab === 'scan') resetScannerUI();
-            else if (scanner) { scanner.clear(); scanner = null; }
+            if (tab === 'scan') {
+                startScanner(); // Langsung auto-start tanpa nanya
+            } else {
+                stopScanner();  // Matikan kamera kalau lagi buka tab list / member
+            }
 
             lucide.createIcons();
         }
@@ -615,17 +618,14 @@
             ui.listLoading.classList.remove('hidden-view');
             ui.membersLoading.classList.remove('hidden-view');
             
-            // Set Text Tanggal Hari ini
             const todayStrLocal = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
             ui.todayDateText.textContent = todayStrLocal;
 
-            // Load Data Absensi
             const attendanceRef = collection(db, `${appId}_attendance`);
             unsubscribeAdminAtt = onSnapshot(attendanceRef, (snapshot) => {
                 const allRecords = [];
                 snapshot.forEach((doc) => { allRecords.push({ id: doc.id, ...doc.data() }); });
                 
-                // Filter hanya HARI INI
                 const todayDateStr = new Date().toLocaleDateString('id-ID');
                 todayAttendanceData = allRecords.filter(r => new Date(r.timestamp).toLocaleDateString('id-ID') === todayDateStr);
                 todayAttendanceData.sort((a, b) => b.timestamp - a.timestamp);
@@ -633,7 +633,6 @@
                 renderTodayAttendanceList(todayAttendanceData);
             });
 
-            // Load Data Members (Anggota)
             const membersRef = collection(db, `${appId}_members`);
             unsubscribeAdminMembers = onSnapshot(membersRef, (snapshot) => {
                 allMembersData = [];
@@ -643,7 +642,6 @@
             });
         }
 
-        // --- Render Log Latihan (Hari Ini) ---
         function renderTodayAttendanceList(records) {
             ui.listLoading.classList.add('hidden-view');
             ui.listContainer.innerHTML = '';
@@ -678,19 +676,17 @@
             });
         }
 
-        // --- Fitur Download CSV (Excel) ---
         ui.btnDownloadCsv.addEventListener('click', () => {
             if(todayAttendanceData.length === 0) {
                 alert("Belum ada data absensi hari ini untuk didownload."); return;
             }
             let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "Tanggal,Waktu,Nama Lengkap,Tingkatan Sabuk,Status Kehadiran\n"; // Header
+            csvContent += "Tanggal,Waktu,Nama Lengkap,Tingkatan Sabuk,Status Kehadiran\n";
 
             todayAttendanceData.forEach(r => {
                 const dateObj = new Date(r.timestamp);
                 const tgl = dateObj.toLocaleDateString('id-ID');
                 const wkt = dateObj.toLocaleTimeString('id-ID');
-                // Format CSV aman dari koma dalam nama
                 csvContent += `"${tgl}","${wkt}","${r.name}","${r.kelas}","${r.status}"\n`;
             });
 
@@ -703,7 +699,6 @@
             document.body.removeChild(link);
         });
 
-        // --- Render Data Anggota (CRUD) ---
         function renderMembersList(members) {
             ui.membersLoading.classList.add('hidden-view');
             ui.membersListContainer.innerHTML = '';
@@ -742,7 +737,6 @@
             lucide.createIcons();
         }
 
-        // Helper fungsi Global untuk dipanggil dari inline HTML
         window.triggerEdit = (uid, name, kelas) => {
             ui.editUid.value = uid;
             ui.editName.value = name;
@@ -767,7 +761,6 @@
             }
         };
 
-        // Modal Edit Logic
         ui.btnCloseModal.addEventListener('click', () => ui.modalEdit.classList.add('hidden-view'));
         ui.formEditMember.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -786,14 +779,7 @@
             }
         });
 
-
-        // --- SCANNER LOGIC ---
-        function resetScannerUI() {
-            ui.scanReady.classList.remove('hidden-view');
-            ui.scanActive.classList.add('hidden-view');
-            ui.scanResult.classList.add('hidden-view');
-            currentScannedData = null;
-        }
+        // --- CORE SCANNER LOGIC BARU (TANPA KLIK MANUAL) ---
 
         function showAdminMessage(text, isSuccess) {
             ui.adminMsg.classList.remove('hidden-view', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200', 'bg-red-50', 'text-red-700', 'border-red-200');
@@ -801,63 +787,89 @@
             ui.adminMsgText.textContent = text;
             ui.adminMsgIcon.setAttribute('data-lucide', isSuccess ? 'check-circle' : 'alert-circle');
             lucide.createIcons();
-            setTimeout(hideAdminMessage, 5000); // Hilang otomatis dlm 5 detik
+            
+            if(window.msgTimeout) clearTimeout(window.msgTimeout);
+            window.msgTimeout = setTimeout(hideAdminMessage, 5000); 
         }
 
         function hideAdminMessage() { ui.adminMsg.classList.add('hidden-view'); }
 
-        ui.btnOpenCamera.addEventListener('click', () => {
-            hideAdminMessage();
+        function startScanner(keepMessage = false) {
+            if (!keepMessage) hideAdminMessage();
             ui.scanReady.classList.add('hidden-view');
+            ui.scanResult.classList.add('hidden-view');
             ui.scanActive.classList.remove('hidden-view');
-            
-            if (typeof Html5QrcodeScanner !== "undefined") {
-                try {
-                    scanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 }, false);
-                    scanner.render(onScanSuccess, () => {});
-                } catch(e) {
-                    showAdminMessage("Gagal membuka kamera.", false);
-                    resetScannerUI();
-                }
+            currentScannedData = null;
+
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("qr-reader");
             }
+
+            if (html5QrCode.isScanning) return;
+
+            // Langsung pakai kamera environment (belakang)
+            html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 15, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+                onScanSuccess,
+                (errorMessage) => { /* Abaikan error tiap frame yang gagal baca kode */ }
+            ).catch((err) => {
+                // Tampilkan fallback tombol jika browser minta interaksi manual user
+                showAdminMessage("Gagal menyalakan otomatis. Izin kamera dibutuhkan.", false);
+                ui.scanActive.classList.add('hidden-view');
+                ui.scanReady.classList.remove('hidden-view');
+            });
+        }
+
+        function stopScanner() {
+            if (html5QrCode && html5QrCode.isScanning) {
+                return html5QrCode.stop().catch(e => console.log(e));
+            }
+            return Promise.resolve();
+        }
+
+        ui.btnOpenCamera.addEventListener('click', () => {
+            startScanner(); // Dipanggil dari tombol fallback
         });
 
         ui.btnCancelScan.addEventListener('click', () => {
-            if(scanner) { scanner.clear(); scanner = null; }
-            resetScannerUI();
+            stopScanner().then(() => {
+                ui.scanActive.classList.add('hidden-view');
+                ui.scanReady.classList.remove('hidden-view');
+            });
         });
 
         function onScanSuccess(decodedText) {
-            if(scanner) { scanner.clear(); scanner = null; }
-            handleScannedRawData(decodedText);
+            // Matikan scanner sebentar supaya frame kamera berhenti & diproses
+            stopScanner().then(() => {
+                handleScannedRawData(decodedText);
+            });
         }
 
         function handleScannedRawData(text) {
             try {
                 const data = JSON.parse(text);
                 
-                // VALIDASI KEAMANAN (Cek apakah user ada di DB dan TOKEN COCOK)
                 const matchedMember = allMembersData.find(m => m.uid === data.uid);
                 
                 if (!matchedMember) {
-                    showAdminMessage('Data Kohai tidak ditemukan di sistem. (Mungkin sudah dihapus)', false);
-                    resetScannerUI();
+                    showAdminMessage('Data Kohai tidak ditemukan (Mungkin sudah dihapus)', false);
+                    startScanner(true); // Langsung balik scan lagi secara otomatis
                     return;
                 }
 
                 if (matchedMember.qr_token !== data.token) {
-                    showAdminMessage('QR CODE INVALID / KADALUARSA! Pengurus telah me-reset QR ini.', false);
-                    resetScannerUI();
+                    showAdminMessage('QR CODE INVALID / KADALUARSA!', false);
+                    startScanner(true); // Langsung balik scan lagi
                     return;
                 }
 
-                // Data Valid
-                currentScannedData = matchedMember; // Gunakan data dari server, BUKAN dari QR untuk menjamin keaslian update terbaru
+                currentScannedData = matchedMember;
                 showScannedResultUI(matchedMember);
 
             } catch(e) {
-                showAdminMessage('QR Code bukan format E-Management Dojo.', false);
-                resetScannerUI();
+                showAdminMessage('Format QR Code tidak dikenali dojo ini.', false);
+                startScanner(true);
             }
         }
 
@@ -872,12 +884,11 @@
         async function processAttendance(status) {
             if (!currentScannedData) return;
             
-            // Cek apakah hari ini sudah hadir
             const alreadyAttended = todayAttendanceData.find(a => a.uid === currentScannedData.uid && a.status === 'Hadir');
             
             if (status === 'Hadir' && alreadyAttended) {
                 showAdminMessage(`${currentScannedData.name} SUDAH TERCATAT HADIR hari ini.`, false);
-                resetScannerUI();
+                startScanner(true); // Automatis buka kamera lagi
                 return;
             }
 
@@ -885,7 +896,7 @@
                 const docRef = doc(collection(db, `${appId}_attendance`));
                 await setDoc(docRef, {
                     uid: currentScannedData.uid,
-                    name: currentScannedData.name, // Record nama terakhir saat scan
+                    name: currentScannedData.name, 
                     kelas: currentScannedData.kelas || '-',
                     status: status,
                     timestamp: Date.now(),
@@ -893,9 +904,10 @@
                 });
                 
                 showAdminMessage(`BERHASIL: ${currentScannedData.name} di-set ${status}`, true);
-                resetScannerUI();
+                startScanner(true); // Automatis ngebuka kamera lagi buat anggota selanjutnya!
             } catch (e) {
                 showAdminMessage('Gagal menyimpan ke server.', false);
+                startScanner(true); // Tetap auto buka kamera walau gagal
             }
         }
 
